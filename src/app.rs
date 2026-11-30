@@ -2598,6 +2598,63 @@ const MANUAL_TOPICS: &[(&str, &str)] = &[
     ("Tema06", "Procedimientos"),
     ("Tema07", "Arreglos y cadenas"),
     ("Tema08", "Interrupciones"),
+    ("Tema09", "Rutinas en ensamblador en programas en C"),
+];
+
+/// Guía de estudio en `docs/Guia_de_estudio`: una página HTML y sus
+/// programas (en `codigo/`), agrupados para el menú «Códigos TASM».
+const GUIDE_DIR: &str = "Guia_de_estudio";
+const GUIDE_HTML: &str = "Guia de estudio.html";
+const GUIDE_README: &str = "LEEME.TXT";
+const GUIDE_EXAMPLES: &[(&str, &[(&str, &str)])] = &[
+    (
+        "Port.GuideGroupFull",
+        &[
+            ("ESTADIS.ASM", "mayor, menor y suma de un arreglo"),
+            ("ECO.ASM", "lee una cadena, mayúsculas e invertida"),
+            ("CALCULA.ASM", "calculadora en tres bases"),
+        ],
+    ),
+    (
+        "Port.GuideGroupEx",
+        &[
+            ("EJ01.ASM", "w = x * y - z"),
+            ("EJ02.ASM", "w = (x + y) / z"),
+            ("EJ03.ASM", "complementar el bit i"),
+            ("EJ04.ASM", "sumar los nibles"),
+            ("EJ05.ASM", "centígrados a Fahrenheit"),
+            ("EJ06.ASM", "año bisiesto"),
+            ("EJ07.ASM", "Fibonacci"),
+            ("EJ08.ASM", "mayor de dos palabras dobles"),
+            ("EJ09.ASM", "contar bits en 1"),
+            ("EJ10.ASM", "mcd y reducir una fracción"),
+            ("EJ11.ASM", "macro con etiquetas locales"),
+            ("EJ12.ASM", "sumar un arreglo"),
+            ("EJ13.ASM", "ordenar por selección"),
+            ("EJ14.ASM", "contar vocales"),
+            ("EJ15.ASM", "pide el nombre y saluda"),
+        ],
+    ),
+    (
+        "Port.GuideGroupLib",
+        &[
+            ("STRING.ASM", "astrlen, astrupr, astrcat, astrrev"),
+            ("ASCII_N.ASM", "aatoi y aitoa"),
+            ("STR_IO.ASM", "aputs y agets (BIOS)"),
+            ("STR_IO2.ASM", "aputs y agets (DOS)"),
+            ("BIOS_MAC.INC", "aputch y agetch"),
+            ("DOS_MAC.INC", "aputchar y agetchar"),
+        ],
+    ),
+    (
+        "Port.GuideGroupC",
+        &[
+            ("SUMAPPAL.C", "programa en C"),
+            ("SUMAW_S.ASM", "modelo pequeño"),
+            ("SUMAW_SA.ASM", "modelo pequeño con arg"),
+            ("SUMAW_L.ASM", "modelo grande"),
+        ],
+    ),
 ];
 
 /// Programas del manual en `docs/Ejemplos_Manual`, por capítulo
@@ -2635,10 +2692,15 @@ const MANUAL_EXAMPLES_README: &str = "LEEME.TXT";
 /// .app en macOS). Sólo copia los archivos que faltan: nunca sobrescribe
 /// los que el usuario ya modificó.
 fn user_manual_examples(src: &Path) -> std::io::Result<PathBuf> {
+    user_copy(src, "Ejemplos_Manual")
+}
+
+/// Copia (sin sobrescribir) la carpeta `src` a `Documentos/<name>`.
+fn user_copy(src: &Path, name: &str) -> std::io::Result<PathBuf> {
     let base = dirs::document_dir()
         .or_else(dirs::home_dir)
         .ok_or_else(|| std::io::Error::other("no home directory"))?;
-    let dst = base.join("Ejemplos_Manual");
+    let dst = base.join(name);
     copy_missing_files(src, &dst)?;
     Ok(dst)
 }
@@ -2674,6 +2736,36 @@ mod manual_examples_tests {
     }
 
     #[test]
+    fn every_guide_file_exists() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs").join(GUIDE_DIR);
+        assert!(dir.join(GUIDE_HTML).is_file());
+        let code = dir.join("codigo");
+        assert!(code.join(GUIDE_README).is_file());
+        for (_, files) in GUIDE_EXAMPLES {
+            for (f, _) in *files {
+                assert!(code.join(f).is_file(), "falta {f}");
+                assert!(crate::stage::is_dos_name(f), "{f} no es un nombre DOS");
+            }
+        }
+    }
+
+    /// CALCULA se enlaza solo con sus tres módulos (STR_IO, no STR_IO2).
+    #[test]
+    fn guide_programs_link_their_modules() {
+        let code = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs").join(GUIDE_DIR).join("codigo");
+        let modules = |f: &str| {
+            let p = code.join(f);
+            let mut m = toolchain::linked_modules(&p, &std::fs::read_to_string(&p).unwrap());
+            m.sort();
+            m
+        };
+        assert_eq!(modules("CALCULA.ASM"), vec!["ASCII_N.ASM", "STRING.ASM", "STR_IO.ASM"]);
+        assert_eq!(modules("ECO.ASM"), vec!["ASCII_N.ASM", "STRING.ASM", "STR_IO.ASM"]);
+        assert_eq!(modules("EJ15.ASM"), vec!["STRING.ASM", "STR_IO.ASM"]);
+        assert!(modules("EJ07.ASM").is_empty());
+    }
+
+    #[test]
     fn copy_keeps_user_changes() {
         let tmp = std::env::temp_dir().join(format!("rtasm-ej-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
@@ -2701,8 +2793,35 @@ fn manual_examples_menu(ui: &mut egui::Ui, s: &mut State) {
         File(&'static str),
         Readme,
         Folder,
+        GuideFile(&'static str),
+        GuideFolder,
     }
     let mut pick = None;
+    let guide_src = src.parent().map(|d| d.join(GUIDE_DIR).join("codigo")).filter(|d| d.is_dir());
+    if guide_src.is_some() {
+        ui.menu_button(RichText::new(format!("📘 {}", s.t("Port.GuideExamples"))).strong(), |ui| {
+            for (group, files) in GUIDE_EXAMPLES {
+                ui.menu_button(s.t(group), |ui| {
+                    for (f, desc) in *files {
+                        if ui.button(format!("{f}  ·  {desc}")).clicked() {
+                            pick = Some(Pick::GuideFile(f));
+                            ui.close();
+                        }
+                    }
+                });
+            }
+            ui.separator();
+            if ui.button(format!("📄 {GUIDE_README}")).clicked() {
+                pick = Some(Pick::GuideFile(GUIDE_README));
+                ui.close();
+            }
+            if ui.button(format!("🗁 {}", s.t("Port.GuideFolder"))).clicked() {
+                pick = Some(Pick::GuideFolder);
+                ui.close();
+            }
+        });
+        ui.separator();
+    }
     if ui.button(RichText::new(format!("Hola mundo ({MANUAL_HELLO})")).strong()).clicked() {
         pick = Some(Pick::File(MANUAL_HELLO));
         ui.close();
@@ -2729,6 +2848,27 @@ fn manual_examples_menu(ui: &mut egui::Ui, s: &mut State) {
         ui.close();
     }
     let Some(pick) = pick else { return };
+    if let (Pick::GuideFile(_) | Pick::GuideFolder, Some(gsrc)) = (&pick, &guide_src) {
+        let dir = match user_copy(gsrc, GUIDE_DIR) {
+            Ok(d) => d,
+            Err(e) => {
+                s.message = Some((s.t("IDE.OpenError"), format!("{}\n{e}", gsrc.display())));
+                return;
+            }
+        };
+        match pick {
+            Pick::GuideFile(f) if f == GUIDE_README => {
+                let _ = open::that_detached(dir.join(f));
+            }
+            Pick::GuideFile(f) => {
+                s.open_path(&dir.join(f), true);
+            }
+            _ => {
+                let _ = open::that_detached(&dir);
+            }
+        }
+        return;
+    }
     let dir = match user_manual_examples(&src) {
         Ok(d) => d,
         Err(e) => {
@@ -2746,6 +2886,7 @@ fn manual_examples_menu(ui: &mut egui::Ui, s: &mut State) {
         Pick::Folder => {
             let _ = open::that_detached(&dir);
         }
+        Pick::GuideFile(_) | Pick::GuideFolder => {}
     }
 }
 
@@ -2759,6 +2900,12 @@ fn manual_menu(ui: &mut egui::Ui, s: &mut State) {
         Ok(()) => s.status = format!("📖 {}", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
         Err(e) => s.message = Some((s.t("IDE.OpenError"), format!("{}\n{e}", p.display()))),
     };
+    // Guía de estudio: una página HTML que se abre en el navegador.
+    let guide = docs.join(GUIDE_DIR).join(GUIDE_HTML);
+    if guide.is_file() && ui.button(RichText::new(format!("📘 {}", s.t("Port.Guide"))).strong()).clicked() {
+        open_pdf(s, guide);
+        ui.close();
+    }
     let full = docs.join("Manual-TASM(completo).pdf");
     if full.is_file() && ui.button(RichText::new(format!("📕 {}", s.t("Port.ManualFull"))).strong()).clicked() {
         open_pdf(s, full);

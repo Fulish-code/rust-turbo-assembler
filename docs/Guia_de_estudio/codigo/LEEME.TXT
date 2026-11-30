@@ -1,0 +1,56 @@
+PROGRAMAS DE LA GUIA DE ESTUDIO
+===============================
+
+Programas de la "Guia de estudio" (Temas 4 a 9), que se abre desde el
+boton Manual TASM. Estan escritos en el modo IDEAL de Turbo Assembler,
+igual que el manual, y todos se ensamblaron, enlazaron y ejecutaron con
+TASM 4.1 y TLINK 7.1 para comprobar sus resultados.
+
+Los ejercicios (EJ01 a EJ14) y ESTADIS dejan el resultado en variables:
+depuralos con TD (F8) y revisa las variables. ECO, CALCULA y EJ15 leen
+del teclado y despliegan en pantalla: ejecutalos con Ctrl+F9.
+
+
+Biblioteca (modulos secundarios: terminan con "end" y exportan con public)
+   STRING.ASM     astrlen, astrupr, astrcat y astrrev
+   ASCII_N.ASM    aatoi (cadena -> numero) y aitoa (numero -> cadena)
+   STR_IO.ASM     aputs y agets con las rutinas del BIOS
+   STR_IO2.ASM    aputs y agets con las rutinas del DOS
+   BIOS_MAC.INC   macros aputch y agetch
+   DOS_MAC.INC    macros aputchar y agetchar
+
+Programas completos
+   ESTADIS.ASM    Mayor, menor, suma y negativos de un arreglo
+   ECO.ASM        Lee una cadena: longitud, mayusculas e invertida
+   CALCULA.ASM    Calculadora: "36h + 156d" -> "210d = 11010010b = D2h"
+
+Ejercicios (las soluciones explicadas estan en la guia)
+   EJ01.ASM  w = x * y - z              EJ08.ASM  Mayor de dos dword con signo
+   EJ02.ASM  w = (x + y) / z            EJ09.ASM  Contar bits en 1
+   EJ03.ASM  Complementar el bit i      EJ10.ASM  mcd y redfrac (local)
+   EJ04.ASM  Sumar los nibles           EJ11.ASM  Macro con etiquetas locales
+   EJ05.ASM  Centigrados a Fahrenheit   EJ12.ASM  Sumar un arreglo
+   EJ06.ASM  Anho bisiesto              EJ13.ASM  Ordenar por seleccion
+   EJ07.ASM  Fibonacci                  EJ14.ASM  Contar vocales
+   EJ15.ASM  Pide el nombre y saluda (usa STRING y STR_IO)
+
+Tema 9 (funcion en ensamblador llamada desde C, para Turbo C)
+   SUMAPPAL.C     Programa en C
+   SUMAW_S.ASM    sumaw() modelo pequeno con [bp+4]
+   SUMAW_SA.ASM   sumaw() modelo pequeno con la directiva arg
+   SUMAW_L.ASM    sumaw() modelo grande (les, [es:bx])
+   Ensamblar con:  tasm /mx /l /zi SUMAW_S.ASM
+
+
+MODULOS
+-------
+Al construir o depurar ECO, CALCULA o EJ15 el IDE ensambla y enlaza solo
+los modulos que exportan lo que el programa importa (extrn). Como
+STR_IO y STR_IO2 exportan los mismos nombres, se usa STR_IO (BIOS). A
+mano seria, por ejemplo:
+
+   TASM CALCULA
+   TASM ASCII_N
+   TASM STRING
+   TASM STR_IO
+   TLINK CALCULA ASCII_N STRING STR_IO

@@ -143,6 +143,7 @@ paquetes a la versión.
 | Manual de TASM | ✔ botón **📖 Manual TASM** (completo o por capítulo) |
 | Buscar actualizaciones | ✔ botón **🔄 Actualizar**: consulta la última Release de GitHub y, si hay una nueva, la instala con el mismo instalador (Linux/macOS) o abre el `setup.exe` (Windows) |
 | Programas del manual | ✔ botón **📝 Códigos TASM**: los programas, procedimientos y macros del manual por capítulo, probados con TASM 4.1 (se copian a `Documentos/Ejemplos_Manual` para editarlos) |
+| Guía de estudio | ✔ **📖 Manual TASM › 📘 Guía de estudio**: los Temas 4 a 9 en una página HTML (sintaxis, ejemplos explicados, errores comunes, referencia rápida y ejercicios con soluciones). Sus programas, probados con TASM 4.1, están en **📝 Códigos TASM › 📘 Guía de estudio** (se copian a `Documentos/Guia_de_estudio`; los de varios módulos se enlazan solos) |
 
 No se portaron porque dependen de servidores del autor original: buscar
 actualizaciones, donaciones y estadísticas de uso. El modo de 32 bits
@@ -173,7 +174,8 @@ src/
 assets/          ícono (PNG 1024/256 px, .ico de Windows)
 windows/         script de Inno Setup del instalador de Windows
 BIN/             TASM, TLINK, TD (+ RTM, DPMI16BI, TDHELP) de Borland
-docs/            manual de TASM en PDF y sus programas (docs/Ejemplos_Manual)
+docs/            manual de TASM en PDF, sus programas (docs/Ejemplos_Manual)
+                 y la guía de estudio (docs/Guia_de_estudio)
 locales/         idiomas
 examples/        programas de ejemplo
 capturas/        imágenes de este README

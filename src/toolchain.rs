@@ -838,6 +838,57 @@ mod dosbox_tests {
         assert!(logs.iter().any(|l| l.contains("mi programa_año.asm")));
     }
 
+    /// Todos los programas de la guía de estudio se ensamblan y enlazan
+    /// (CALCULA, ECO y EJ15 con sus módulos). DOSBox: en el PATH o en
+    /// la variable RTASM_DOSBOX.
+    #[test]
+    #[ignore]
+    fn builds_guide_programs() {
+        let dosbox = crate::dosbox::detect(&std::env::var("RTASM_DOSBOX").unwrap_or_default()).expect("DOSBox no instalado");
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/Guia_de_estudio/codigo");
+        let dir = std::env::temp_dir().join(format!("rtasm-guia-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for e in std::fs::read_dir(&src).unwrap().flatten() {
+            std::fs::copy(e.path(), dir.join(e.file_name())).unwrap();
+        }
+        let mut programs: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".ASM") && source_kind(&dir.join(n), &read_lossy(&dir.join(n))) == SourceKind::Program)
+            .collect();
+        programs.sort();
+        assert_eq!(programs.len(), 18, "{programs:?}");
+        for f in &programs {
+            let req = Request {
+                steps: vec![Step::Assemble, Step::Build],
+                source: dir.join(f),
+                text_hash: 1,
+                tasm_args: "/zi".into(),
+                tlink_args: "/v".into(),
+                use_launcher: false,
+                silent: true,
+                bin_dir: test_bin(),
+                dosbox: dosbox.clone(),
+                launcher_msg: "x".into(),
+            };
+            let (tx, rx) = channel();
+            execute(req, tx, CancelHandle::default(), |k| k.to_string());
+            let steps: Vec<_> = rx
+                .try_iter()
+                .filter_map(|e| match e {
+                    Event::StepDone { step, outcome, .. } => Some((step, outcome)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(steps, vec![(Step::Assemble, Outcome::Ok), (Step::Build, Outcome::Ok)], "{f}");
+            let exe = f.replace(".ASM", ".EXE");
+            assert!(find_ci(&dir, &exe).is_some(), "falta {exe}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// PRINCIPA se enlaza con MODULO; MODULO solo explica el error.
     #[test]
     #[ignore]

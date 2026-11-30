@@ -2,3 +2,4 @@
 *.ps1 text eol=crlf
 *.iss text eol=crlf
 docs/Ejemplos_Manual/** text eol=crlf
+docs/Guia_de_estudio/codigo/** text eol=crlf
