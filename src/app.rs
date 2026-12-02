@@ -20,6 +20,10 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
+mod exam_panel;
+
+use exam_panel::ExamSession;
+
 pub const APP_NAME: &str = "Rust Turbo Assembler";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const ORIGINAL_REPO: &str = "https://github.com/ljnath/GUI-Turbo-Assembler";
@@ -73,6 +77,8 @@ pub enum Tab {
     Editor(u64),
     Output,
     Terminal,
+    /// Simulador de examen (no se guarda entre sesiones).
+    Exam,
 }
 
 /// Pestaña tal como se guarda en disco (los editores por índice de sesión).
@@ -111,6 +117,9 @@ enum Flow {
     ClearRecent,
     /// Instalar la versión nueva encontrada por «Actualizar».
     InstallUpdate(update::Release),
+    /// Empezar un ejercicio del examen (`true` = desde las plantillas).
+    StartExam(usize, bool),
+    ShowSolution(usize),
 }
 
 struct Confirm {
@@ -189,6 +198,8 @@ pub struct State {
     close_tabs: Vec<Tab>,
     focus_tab: Option<Tab>,
     theme_applied: Option<IdeTheme>,
+    exam: Option<ExamSession>,
+    ascii_open: bool,
 }
 
 pub struct App {
@@ -327,6 +338,8 @@ impl App {
             close_tabs: Vec::new(),
             focus_tab: None,
             theme_applied: None,
+            exam: None,
+            ascii_open: false,
         };
         s.status = s.t("Port.Ready");
         let welcome = s.t("IDE.TerminalWelcomeMsg");
@@ -408,6 +421,21 @@ impl App {
                         app.s.action(Action::AssembleBuild, Some(id));
                     }
                 }
+                "ascii" => app.s.ascii_open = true,
+                "exam" => app.s.open_tabs.push(Tab::Exam),
+                // Empieza el ejercicio N con todas las pistas a la vista.
+                m if exam_panel::devshot_exercise(m, "exam").is_some() => {
+                    app.s.start_exam(exam_panel::devshot_exercise(m, "exam").unwrap_or(0), true);
+                    if let Some(e) = &mut app.s.exam {
+                        e.hints_shown = 99;
+                    }
+                }
+                // Empieza el ejercicio N, pone la solución y la comprueba.
+                m if exam_panel::devshot_exercise(m, "grade").is_some() => {
+                    app.s.start_exam(exam_panel::devshot_exercise(m, "grade").unwrap_or(0), true);
+                    exam_panel::devshot_use_solution(&app.s);
+                    app.s.grade_exam();
+                }
                 // Pulsa «Actualizar» y acepta la instalación (prueba del actualizador).
                 "update" => {
                     app.s.auto_update = true;
@@ -472,6 +500,7 @@ impl App {
             }
             Tab::Output => Some(SavedTab::Output),
             Tab::Terminal => Some(SavedTab::Terminal),
+            Tab::Exam => None,
         });
         if let Ok(j) = serde_json::to_string(&saved) {
             let _ = std::fs::create_dir_all(config::config_dir());
@@ -523,6 +552,14 @@ impl App {
                                 self.dock.main_surface_mut().split_above(NodeIndex::root(), 0.72, vec![tab]);
                             }
                         }
+                    }
+                }
+                Tab::Exam => {
+                    // A la derecha de todo, como un panel de enunciado.
+                    if self.dock.iter_all_tabs().next().is_none() {
+                        self.dock = DockState::new(vec![tab]);
+                    } else {
+                        self.dock.main_surface_mut().split_right(NodeIndex::root(), 0.58, vec![tab]);
                     }
                 }
                 Tab::Output | Tab::Terminal => {
@@ -1102,7 +1139,9 @@ impl State {
                         self.log(LogKind::Warning, m);
                     }
                 }
+                Event::CaseOutput { index, output, finished } => self.record_case(index, output, finished),
                 Event::Finished => {
+                    self.grading_finished();
                     let elapsed = self.task.as_ref().map(|t| t.started.elapsed().as_secs_f32()).unwrap_or(0.0);
                     self.task = None;
                     self.status = format!("{} ({elapsed:.1} s)", self.t("Port.Ready"));
@@ -1150,6 +1189,8 @@ impl State {
             Flow::RemoveRecent(p) => self.settings.recent_files.retain(|x| *x != p),
             Flow::ClearRecent => self.settings.recent_files.clear(),
             Flow::InstallUpdate(rel) => self.install_update(rel),
+            Flow::StartExam(index, fresh) => self.start_exam(index, fresh),
+            Flow::ShowSolution(index) => self.show_solution(index),
         }
     }
 
@@ -1210,6 +1251,7 @@ impl TabViewer for Viewer<'_> {
             },
             Tab::Output => format!("📄 {}", self.s.t("IDE.OutputWindowTitle")).into(),
             Tab::Terminal => format!("⌨ {}", self.s.t("IDE.TerminalWindowTitle")).into(),
+            Tab::Exam => format!("🎓 {}", self.s.t("Port.Exam")).into(),
         }
     }
 
@@ -1269,6 +1311,7 @@ impl TabViewer for Viewer<'_> {
             Tab::Editor(id) => self.editor_tab(ui, id),
             Tab::Output => self.output_tab(ui),
             Tab::Terminal => self.terminal_tab(ui),
+            Tab::Exam => self.exam_tab(ui),
         }
     }
 }
@@ -2142,6 +2185,18 @@ impl App {
             ui.menu_button(examples_label, |ui| manual_examples_menu(ui, &mut self.s))
                 .response
                 .on_hover_text(self.s.t("Port.ExamplesTip"));
+            let exam_label = RichText::new(format!("🎓 {}", self.s.t("Port.Exam"))).strong();
+            if ui.add(egui::Button::new(exam_label).min_size(Vec2::new(0.0, 26.0))).on_hover_text(self.s.t("Port.ExamTip")).clicked() {
+                self.s.toggle_exam_panel();
+            }
+            let ascii_label = RichText::new(format!("🔣 {}", self.s.t("Port.Ascii"))).strong();
+            if ui
+                .add(egui::Button::new(ascii_label).selected(self.s.ascii_open).min_size(Vec2::new(0.0, 26.0)))
+                .on_hover_text(self.s.t("Port.AsciiTip"))
+                .clicked()
+            {
+                self.s.ascii_open = !self.s.ascii_open;
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if tb(ui, "⚙", self.s.t("IDE.MenuBarPreferenceText"), true) {
                     self.s.prefs = Some(self.s.settings.clone());
@@ -3022,6 +3077,9 @@ impl eframe::App for App {
                 .show_inside(ui, &mut viewer);
         });
         self.apply_tab_requests();
+        let mut ascii_open = self.s.ascii_open;
+        crate::ascii::window(&ctx, &mut ascii_open, &|k| self.s.t(k));
+        self.s.ascii_open = ascii_open;
         self.dialogs(&ctx);
 
         // Ventana: título con el archivo activo.

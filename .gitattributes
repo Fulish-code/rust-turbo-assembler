@@ -3,3 +3,4 @@
 *.iss text eol=crlf
 docs/Ejemplos_Manual/** text eol=crlf
 docs/Guia_de_estudio/codigo/** text eol=crlf
+docs/Examen/**/*.ASM text eol=crlf

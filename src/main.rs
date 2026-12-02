@@ -2,10 +2,12 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
+mod ascii;
 mod config;
 mod devshot;
 mod dosbox;
 mod editor;
+mod exam;
 mod highlight;
 mod i18n;
 mod stage;

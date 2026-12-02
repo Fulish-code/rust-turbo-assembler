@@ -140,10 +140,12 @@ paquetes a la versión.
 | Acentos en TD | ✔ los comentarios en UTF-8 se pasan a la página de DOS (437), así TD muestra «ó» y no «├│» |
 | Programación modular | ✔ un programa con `extrn` se enlaza solo con los módulos de su carpeta que lo exportan con `public` (p. ej. `TLINK PRINCIPA MODULO`); un módulo secundario o un `.INC` explica desde qué programa se usa |
 | Ejemplos | ✔ 8 ejemplos comentados en español, en el modo IDEAL del manual |
-| Manual de TASM | ✔ botón **📖 Manual TASM** (completo o por capítulo) |
+| Manual de TASM | ✔ botón **📖 Manual TASM** (completo, con los 9 capítulos, o por capítulo) |
 | Buscar actualizaciones | ✔ botón **🔄 Actualizar**: consulta la última Release de GitHub y, si hay una nueva, la instala con el mismo instalador (Linux/macOS) o abre el `setup.exe` (Windows) |
 | Programas del manual | ✔ botón **📝 Códigos TASM**: los programas, procedimientos y macros del manual por capítulo, probados con TASM 4.1 (se copian a `Documentos/Ejemplos_Manual` para editarlos) |
 | Guía de estudio | ✔ **📖 Manual TASM › 📘 Guía de estudio**: los Temas 4 a 9 en una página HTML (sintaxis, ejemplos explicados, errores comunes, referencia rápida y ejercicios con soluciones). Sus programas, probados con TASM 4.1, están en **📝 Códigos TASM › 📘 Guía de estudio** (se copian a `Documentos/Guia_de_estudio`; los de varios módulos se enlazan solos) |
+| Simulador de examen | ✔ botón **🎓 Examen**: 18 ejercicios en tres niveles (cadenas, cadenas y números, arreglos) como los del examen: leer una cadena, analizarla y desplegar el resultado en la misma línea (`6/12 = 1/2`), con el algoritmo en un módulo aparte. Cada uno trae enunciado, la interfaz de los procedimientos, pistas (los módulos que puedes usar, incluidos los que no vienen en el PDF: `STR_IO3`, `CADNUM`, `STRING2` y `FRACCION`), cronómetro, solución y **Comprobar**, que ejecuta el programa con varios casos de prueba en DOSBox (se trabaja en `Documentos/Examen`) |
+| Tabla ASCII | ✔ botón **🔣 ASCII**: los 256 códigos (0-127 y 128-255 de la página 437) con su valor decimal y hexadecimal; un clic copia el carácter o el número |
 
 No se portaron porque dependen de servidores del autor original: buscar
 actualizaciones, donaciones y estadísticas de uso. El modo de 32 bits
@@ -168,6 +170,9 @@ src/
   dosbox.rs      detección y ejecución de DOSBox (C: BIN, D: copia de trabajo, E: intercambio)
   config.rs      preferencias y sesión (~/.config/rust-tasm)
   i18n.rs        idiomas (.lang del original)
+  exam.rs        simulador de examen: plantillas y corrección (exam/catalog.rs: ejercicios)
+  app/exam_panel.rs  pestaña Examen
+  ascii.rs       tabla ASCII
   theme.rs       temas Azul/Oscuro/Claro
   update.rs      botón Actualizar (última Release de GitHub + instalador)
   devshot.rs     capturas de pantalla para pruebas (RTASM_SHOT=archivo.png)
@@ -175,7 +180,8 @@ assets/          ícono (PNG 1024/256 px, .ico de Windows)
 windows/         script de Inno Setup del instalador de Windows
 BIN/             TASM, TLINK, TD (+ RTM, DPMI16BI, TDHELP) de Borland
 docs/            manual de TASM en PDF, sus programas (docs/Ejemplos_Manual)
-                 y la guía de estudio (docs/Guia_de_estudio)
+                 la guía de estudio (docs/Guia_de_estudio) y el examen
+                 (docs/Examen: biblioteca nueva y soluciones)
 locales/         idiomas
 examples/        programas de ejemplo
 capturas/        imágenes de este README

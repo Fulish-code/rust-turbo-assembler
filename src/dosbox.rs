@@ -168,6 +168,9 @@ pub struct Job {
     /// `false` = silencioso (sin ventana, sin sonido).
     pub visible: bool,
     pub timeout: Option<Duration>,
+    /// Archivos que se dejan en `E:` antes de empezar (p. ej. la entrada que
+    /// se redirige a un programa).
+    pub inputs: Vec<(String, Vec<u8>)>,
 }
 
 pub struct JobOutput {
@@ -325,6 +328,9 @@ impl DosBox {
             bat.push_str("\r\n");
         }
         std::fs::write(io_dir.join("JOB.BAT"), bat)?;
+        for (name, bytes) in &job.inputs {
+            std::fs::write(io_dir.join(name), bytes)?;
+        }
 
         let c = mount_path(&tmp, "c", &job.bin_dir);
         let d = mount_path(&tmp, "d", &job.work_dir);

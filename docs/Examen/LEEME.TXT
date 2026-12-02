@@ -1,0 +1,58 @@
+SIMULADOR DE EXAMEN
+===================
+
+Lo usa el boton "Examen" de la barra de herramientas. Cada ejercicio
+se resuelve en Documentos/Examen/EXnn, donde se copian:
+
+   EXnn.ASM      programa principal (plantilla)
+   MODULO.ASM    el modulo que escribe el alumno (plantilla con la
+                 interfaz de cada procedimiento)
+   biblioteca    los modulos que el alumno puede usar
+
+Al pulsar "Comprobar" el programa se ensambla, se enlaza y se ejecuta
+una vez por cada caso de prueba con la entrada redirigida desde un
+archivo (EXnn < IN.TXT > OUT.TXT). Por eso hay que leer el teclado con
+el DOS (STR_IO3) y no con el BIOS (STR_IO).
+
+
+biblioteca/  Modulos que no vienen en el PDF (no los escribe el alumno)
+   STR_IO3.ASM   aputs y agets con el DOS; agets no despliega el Enter,
+                 asi "6/12" [Enter] " = 1/2" queda en una sola linea
+   CADNUM.ASM    asacanum (saca un numero de la cadena y avanza SI) y
+                 aputi (despliega un numero con signo)
+   STRING2.ASM   astrchr (busca un caracter) y astrlwr (minusculas)
+   FRACCION.ASM  mcd, mcm y redfrac (parametros del problema del Tema 6)
+
+   STRING, ASCII_N y DOS_MAC.INC se toman de Guia_de_estudio/codigo.
+
+soluciones/EXnn/  La solucion de cada ejercicio (programa y modulo).
+   Todas se ensamblaron, enlazaron y pasaron sus casos de prueba con
+   TASM 4.1, TLINK 7.1 y DOSBox Staging.
+
+
+EJERCICIOS
+----------
+Nivel 1 - Cadenas (30 min)
+   EX01  Invertir una cadena            INVIERTE  invierte
+   EX02  Palindromo                     PALIN     espalin
+   EX03  Tipo titulo                    TITULO    atitulo
+   EX04  Contar vocales, consonantes... CUENTA    cuenta
+   EX05  Contar palabras                PALABRAS  cuentapal
+   EX06  Cifrado Cesar                  CESAR     cesar
+
+Nivel 2 - Cadenas y numeros (45 min)
+   EX07  Reducir una fraccion           EUCLIDES  mcd, redfrac
+   EX08  Operaciones con fracciones     ARITFRAC  addfrac, subfrac,
+                                                  mulfrac, divfrac
+   EX09  MCD y MCM                      MCDMCM    mcd, mcm
+   EX10  Ano bisiesto                   BISIESTO  esbisiesto
+   EX11  Fibonacci                      FIB       fibonacci
+   EX12  Centigrados <-> Fahrenheit     TEMPERA   cenfahr, fahrcen
+   EX13  Tres bases y bits en 1         BITS      cuentabits
+   EX14  Factores primos                FACTOR    factoriza
+
+Nivel 3 - Arreglos (60 min)
+   EX15  Mayor, menor y suma            ESTAD     mayor, menor, suma
+   EX16  Ordenar una lista              ORDENA    ordena
+   EX17  Busqueda binaria interactiva   ORD_BBIN  ordena, bbinaria
+   EX18  Calculadora en tres bases      CALCULA   sscan, sprint

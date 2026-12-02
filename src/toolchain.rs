@@ -57,6 +57,9 @@ pub enum Event {
     Finished,
     /// El modo silencioso no funcionó con este DOSBox: se desactiva.
     SilentUnsupported,
+    /// Salida de un caso de prueba del simulador de examen. `finished` es
+    /// falso si el programa no terminó a tiempo (p. ej. esperaba más entrada).
+    CaseOutput { index: usize, output: String, finished: bool },
 }
 
 #[derive(Clone)]
@@ -334,6 +337,7 @@ fn job(req: &Request, work_dir: &Path, batch: Vec<String>, visible: bool) -> Job
         batch,
         visible,
         timeout: if visible { None } else { Some(Duration::from_secs(120)) },
+        inputs: Vec::new(),
     }
 }
 
@@ -623,6 +627,70 @@ pub fn execute(req: Request, tx: Sender<Event>, cancel: CancelHandle, t: impl Fn
     let _ = tx.send(Event::Finished);
 }
 
+/// Tiempo máximo de un caso de prueba: si el programa espera más entrada de
+/// la que hay (o se cicla), DOSBox no termina solo.
+const CASE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Ensambla y enlaza el programa, y lo ejecuta una vez por cada entrada con
+/// `PROGRAMA < E:\IN.TXT > E:\OUT.TXT`. Cada caso va en su propia sesión
+/// de DOSBox para que uno que se quede esperando no arrastre a los demás.
+pub fn grade(req: Request, inputs: Vec<Vec<u8>>, tx: Sender<Event>, cancel: CancelHandle, t: impl Fn(&str) -> String) {
+    let build = Request { steps: vec![Step::Assemble, Step::Build], ..req.clone() };
+    let (build_tx, build_rx) = std::sync::mpsc::channel();
+    execute(build, build_tx, cancel.clone(), &t);
+    let mut built = false;
+    for e in build_rx.try_iter() {
+        match e {
+            Event::Finished => {}
+            Event::StepDone { step: Step::Build, outcome: Outcome::Ok, .. } => {
+                built = true;
+                let _ = tx.send(e);
+            }
+            other => {
+                let _ = tx.send(other);
+            }
+        }
+    }
+    if built {
+        run_cases(&req, inputs, &tx, &cancel);
+    }
+    let _ = tx.send(Event::Finished);
+}
+
+fn run_cases(req: &Request, inputs: Vec<Vec<u8>>, tx: &Sender<Event>, cancel: &CancelHandle) {
+    let stage = match crate::stage::Stage::new(&req.source) {
+        Ok(s) => s,
+        Err(e) => {
+            let _ = tx.send(Event::Log(LogKind::Error, e.to_string()));
+            return;
+        }
+    };
+    for (index, input) in inputs.into_iter().enumerate() {
+        if cancel.is_cancelled() {
+            break;
+        }
+        let job = Job {
+            bin_dir: req.bin_dir.clone(),
+            work_dir: stage.dir.clone(),
+            batch: vec![format!("{} < E:\\IN.TXT > E:\\OUT.TXT", stage.alias), "ECHO OK> E:\\RUN.RC".into()],
+            visible: !req.silent,
+            timeout: Some(CASE_TIMEOUT),
+            inputs: vec![("IN.TXT".into(), input)],
+        };
+        match req.dosbox.run(&job, cancel) {
+            Ok(out) => {
+                let finished = out.files.contains_key("RUN.RC") && !out.timed_out;
+                let output = out.files.get("OUT.TXT").cloned().unwrap_or_default();
+                let _ = tx.send(Event::CaseOutput { index, output, finished });
+            }
+            Err(e) => {
+                let _ = tx.send(Event::Log(LogKind::Error, e.to_string()));
+                break;
+            }
+        }
+    }
+}
+
 /// Comandos de la terminal que producen texto y terminan solos: se ejecutan
 /// sin ventana y su salida aparece en la terminal. El resto (TD, programas del
 /// usuario...) se abre en una ventana de DOSBox.
@@ -663,6 +731,7 @@ pub fn execute_terminal(req: TerminalRequest, tx: Sender<Event>, cancel: CancelH
             batch: batch.clone(),
             visible,
             timeout: if visible { None } else { Some(Duration::from_secs(60)) },
+            inputs: Vec::new(),
         };
         match req.dosbox.run(&job, &cancel) {
             Ok(o) => {
@@ -958,6 +1027,7 @@ mod run_tests {
             batch: batch.into_iter().map(String::from).collect(),
             visible: false,
             timeout: Some(Duration::from_secs(secs)),
+            inputs: Vec::new(),
         };
         let c = CancelHandle::default();
         let o = dosbox.run(&job(vec!["TASM /zi HOLA.ASM > NUL", "TLINK /v HOLA.OBJ > NUL", "HOLA.EXE > E:\\OUT.LOG"], 30), &c).unwrap();
@@ -968,5 +1038,72 @@ mod run_tests {
         let o = dosbox.run(&job(vec!["TD HOLA.EXE > E:\\TD.LOG", "ECHO FIN> E:\\TD.RC"], 6), &c).unwrap();
         println!("TD timed_out={} log={:?} rc={:?}", o.timed_out, o.files.get("TD.LOG"), o.files.get("TD.RC"));
         assert!(o.timed_out, "TD terminó solo: {:?}", o.files.get("TD.LOG"));
+    }
+
+    /// Corrige cada solución del simulador de examen con `grade`: todos los
+    /// casos deben pasar. Las plantillas vacías deben compilar y no pasar.
+    /// DOSBox: `RTASM_TEST_DOSBOX=ruta` si no está en el PATH.
+    #[test]
+    #[ignore]
+    fn exam_solutions_pass_and_templates_fail() {
+        use crate::exam::{self, EXERCISES};
+        let dosbox = crate::dosbox::detect(&std::env::var("RTASM_TEST_DOSBOX").unwrap_or_default()).expect("DOSBox no instalado");
+        let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs");
+        let grade_dir = |dir: &Path, ex: &exam::Exercise| -> Vec<(bool, String)> {
+            let req = Request {
+                steps: Vec::new(),
+                source: dir.join(ex.main_file()),
+                text_hash: 1,
+                tasm_args: "/zi".into(),
+                tlink_args: "/v".into(),
+                use_launcher: false,
+                silent: true,
+                bin_dir: test_bin(),
+                dosbox: dosbox.clone(),
+                launcher_msg: String::new(),
+            };
+            let (tx, rx) = std::sync::mpsc::channel();
+            let inputs = ex.cases.iter().map(exam::Case::input_bytes).collect();
+            grade(req, inputs, tx, CancelHandle::default(), |k| k.to_string());
+            let mut results = vec![(false, "<sin correr>".to_string()); ex.cases.len()];
+            for e in rx.try_iter() {
+                if let Event::CaseOutput { index, output, finished } = e {
+                    let ok = finished && exam::case_passes(ex.cases[index].expected, &output, ex.match_case);
+                    results[index] = (ok, output);
+                }
+            }
+            results
+        };
+        let copy_library = |ex: &exam::Exercise, dir: &Path| {
+            for f in ex.library_files() {
+                let m = exam::library_module(f).unwrap();
+                std::fs::copy(m.source(&docs), dir.join(m.file)).unwrap();
+            }
+        };
+        let mut failures = Vec::new();
+        for ex in EXERCISES {
+            let dir = std::env::temp_dir().join(format!("rtasm-exam-{}-{}", std::process::id(), ex.id));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            copy_library(ex, &dir);
+            for f in [ex.main_file(), ex.module.to_string()] {
+                std::fs::copy(exam::solution_dir(&docs, ex).join(&f), dir.join(&f)).unwrap();
+            }
+            for (i, (ok, out)) in grade_dir(&dir, ex).into_iter().enumerate() {
+                println!("{} caso {}: {} {:?}", ex.id, i + 1, if ok { "OK" } else { "FALLA" }, out);
+                if !ok {
+                    failures.push(format!("{} caso {}", ex.id, i + 1));
+                }
+            }
+            // Plantillas: compilan (hay salida de cada caso) pero no pasan.
+            std::fs::write(dir.join(ex.main_file()), exam::main_template(ex).replace('\n', "\r\n")).unwrap();
+            std::fs::write(dir.join(ex.module), exam::module_template(ex).replace('\n', "\r\n")).unwrap();
+            let template = grade_dir(&dir, ex);
+            if template.iter().any(|(ok, out)| *ok || out == "<sin correr>") {
+                failures.push(format!("{} plantilla: {template:?}", ex.id));
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
     }
 }
