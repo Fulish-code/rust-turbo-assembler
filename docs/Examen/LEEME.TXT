@@ -56,3 +56,20 @@ Nivel 3 - Arreglos (60 min)
    EX16  Ordenar una lista              ORDENA    ordena
    EX17  Busqueda binaria interactiva   ORD_BBIN  ordena, bbinaria
    EX18  Calculadora en tres bases      CALCULA   sscan, sprint
+
+Practicas y tareas del curso (archivo TASM.rar)
+   Nivel 1
+   EX19  Ordenar tres nombres           NOMBRES   comparanom
+   EX20  Sucesion de 1 a n              SUCESION  sucesion
+   EX21  Tabla de multiplicar           TABLA     renglon
+   Nivel 2
+   EX22  Evaluar dos formulas           FORMULA   formula1, formula2
+   EX23  Complementar el i-esimo bit    COMPBIT   compbit
+   EX24  Los nibles de un byte          NIBLES    separanib, intnib
+   EX25  Bits pares y nones             PARNON    separa
+   EX26  Bit de paridad                 PARIDAD   paridad
+   EX27  Invertir los bits              INVBITS   invbits
+   EX28  Rotar con corrimientos         ROTA      rotaizq, rotader
+   EX29  Division por restas sucesivas  RESTAS    divrestas
+   EX30  Suma de cuadrados              CUADRA    sumacuad
+   EX31  Producto de 32 bits            MUL32     ultoa
